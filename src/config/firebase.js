@@ -13,12 +13,19 @@ let messaging = null;
 const initializeFirebase = () => {
   try {
     // Firebase Admin SDK 초기화
-    const keyPath = path.resolve(__dirname, '../../serviceAccountKey.json');
-    const serviceAccount = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
+    let serviceAccount;
+    
+    // Railway 환경에서는 환경 변수 사용, 로컬에서는 파일 사용
+    if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+      serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+    } else {
+      const keyPath = path.resolve(__dirname, '../../serviceAccountKey.json');
+      serviceAccount = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
+    }
     
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount),
-      projectId: process.env.FIREBASE_PROJECT_ID
+      projectId: process.env.FIREBASE_PROJECT_ID || serviceAccount.project_id
     });
 
     db = admin.firestore();
