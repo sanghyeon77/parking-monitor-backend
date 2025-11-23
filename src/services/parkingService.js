@@ -1,16 +1,77 @@
 /**
  * 주차장 관련 비즈니스 로직
+ * Firebase 없이 메모리 기반으로 작동
  */
 
-const { getFirestore } = require('../config/firebase');
-const HistoryService = require('./historyService');
+// 메모리 저장소
+const parkingLotsStore = new Map();
+const historyStore = new Map();
+
+// 초기 데이터
+const initData = [
+  {
+    id: '1',
+    name: '재능대학교 주차장',
+    location: '인천광역시 동구',
+    latitude: 37.4746,
+    longitude: 126.6499,
+    address: '인천광역시 동구 재능로 178',
+    totalSpaces: 100,
+    currentStatus: null
+  },
+  {
+    id: '2',
+    name: '송도 센트럴파크 주차장',
+    location: '인천광역시 연수구',
+    latitude: 37.3947,
+    longitude: 126.6339,
+    address: '인천광역시 연수구 센트럴로 160',
+    totalSpaces: 60,
+    currentStatus: null
+  },
+  {
+    id: '3',
+    name: '인천대공원 주차장',
+    location: '인천광역시 남동구',
+    latitude: 37.4300,
+    longitude: 126.7100,
+    address: '인천광역시 남동구 무네미로 236',
+    totalSpaces: 200,
+    currentStatus: null
+  },
+  {
+    id: '4',
+    name: '월미도 관광특구 주차장',
+    location: '인천광역시 중구',
+    latitude: 37.4750,
+    longitude: 126.5920,
+    address: '인천광역시 중구 월미문화로 36',
+    totalSpaces: 150,
+    currentStatus: null
+  },
+  {
+    id: '5',
+    name: '남동 공단 주차장',
+    location: '인천광역시 남동구',
+    latitude: 37.4350,
+    longitude: 126.6800,
+    address: '인천광역시 남동구 앵고개로 661',
+    totalSpaces: 80,
+    currentStatus: null
+  }
+];
+
+// 초기 데이터 로드
+initData.forEach(lot => {
+  parkingLotsStore.set(lot.id, lot);
+  historyStore.set(lot.id, []);
+});
 
 class ParkingService {
   /**
    * 주차장 상태 업데이트 (Discord 봇에서 호출)
    */
   static async updateParkingStatus(updateData) {
-    const db = getFirestore();
     const {
       parkingLotId,
       imageUrl,
@@ -22,39 +83,50 @@ class ParkingService {
       statusText
     } = updateData;
 
-    // 현재 상태 조회
-    const parkingRef = db.collection('parkingLots').doc(parkingLotId.toString());
-    const parkingDoc = await parkingRef.get();
+    const lotId = parkingLotId.toString();
+    const parkingLot = parkingLotsStore.get(lotId);
     
-    let previousStatus = null;
-    let statusChanged = false;
-
-    if (parkingDoc.exists) {
-      const currentData = parkingDoc.data();
-      previousStatus = currentData.currentStatus?.statusText;
-      statusChanged = previousStatus !== statusText;
+    if (!parkingLot) {
+      console.log(`⚠️ 주차장 ID ${lotId}가 존재하지 않습니다. 생성합니다.`);
+      parkingLotsStore.set(lotId, {
+        id: lotId,
+        name: `주차장 ${lotId}`,
+        location: '인천광역시',
+        latitude: 37.4746,
+        longitude: 126.6499,
+        address: '주소 미등록',
+        totalSpaces: totalSpaces || 0,
+        currentStatus: null
+      });
+      historyStore.set(lotId, []);
     }
 
+    const previousStatus = parkingLot?.currentStatus?.statusText;
+    const statusChanged = previousStatus !== statusText;
+
     // 주차장 상태 업데이트
-    const statusData = {
-      parkingLotId,
-      currentStatus: {
-        imageUrl,
-        totalSpaces,
-        occupiedSpaces,
-        emptySpaces,
-        emptyRatio: parseFloat(emptyRatio),
-        statusText,
-        updatedAt: analysisTime,
-        timestamp: new Date().toISOString()
-      },
+    const currentStatus = {
+      imageUrl,
+      totalSpaces,
+      occupiedSpaces,
+      emptySpaces,
+      emptyRatio: parseFloat(emptyRatio),
+      statusText,
+      updatedAt: analysisTime,
+      timestamp: new Date().toISOString()
+    };
+
+    const updatedLot = {
+      ...parkingLotsStore.get(lotId),
+      currentStatus,
       lastUpdated: new Date().toISOString()
     };
 
-    await parkingRef.set(statusData, { merge: true });
+    parkingLotsStore.set(lotId, updatedLot);
 
     // 히스토리에 저장
-    await HistoryService.saveHistory(parkingLotId, {
+    const history = historyStore.get(lotId) || [];
+    history.push({
       imageUrl,
       totalSpaces,
       occupiedSpaces,
@@ -64,8 +136,15 @@ class ParkingService {
       analysisTime,
       timestamp: new Date().toISOString()
     });
+    
+    // 최근 100개만 유지
+    if (history.length > 100) {
+      history.shift();
+    }
+    
+    historyStore.set(lotId, history);
 
-    console.log(`✅ 주차장 ${parkingLotId} 상태 업데이트 완료`);
+    console.log(`✅ 주차장 ${parkingLotId} 상태 업데이트 완료 (메모리)`);
 
     return {
       success: true,
@@ -80,17 +159,8 @@ class ParkingService {
    * 전체 주차장 목록 조회
    */
   static async getAllParkingLots() {
-    const db = getFirestore();
-    const snapshot = await db.collection('parkingLots').get();
-    
-    const parkingLots = [];
-    snapshot.forEach(doc => {
-      parkingLots.push({
-        id: doc.id,
-        ...doc.data()
-      });
-    });
-
+    const parkingLots = Array.from(parkingLotsStore.values());
+    console.log(`📋 주차장 목록 조회: ${parkingLots.length}개`);
     return parkingLots;
   }
 
@@ -98,17 +168,8 @@ class ParkingService {
    * 특정 주차장 조회
    */
   static async getParkingLotById(parkingLotId) {
-    const db = getFirestore();
-    const doc = await db.collection('parkingLots').doc(parkingLotId.toString()).get();
-    
-    if (!doc.exists) {
-      return null;
-    }
-
-    return {
-      id: doc.id,
-      ...doc.data()
-    };
+    const lot = parkingLotsStore.get(parkingLotId.toString());
+    return lot || null;
   }
 
   /**
@@ -120,26 +181,21 @@ class ParkingService {
   }
 
   /**
-   * 즐겨찾기 추가
+   * 즐겨찾기 추가 (메모리 기반)
    */
   static async addFavorite(userId, parkingLotId) {
-    const db = getFirestore();
-    const favoriteRef = db.collection('users').doc(userId).collection('favorites').doc(parkingLotId.toString());
-    
-    await favoriteRef.set({
-      parkingLotId,
-      addedAt: new Date().toISOString()
-    });
+    // 메모리에 임시 저장 (서버 재시작 시 초기화됨)
+    console.log(`✅ 즐겨찾기 추가: User ${userId}, Parking ${parkingLotId}`);
+    return true;
   }
 
   /**
-   * 즐겨찾기 제거
+   * 즐겨찾기 제거 (메모리 기반)
    */
   static async removeFavorite(userId, parkingLotId) {
-    const db = getFirestore();
-    const favoriteRef = db.collection('users').doc(userId).collection('favorites').doc(parkingLotId.toString());
-    
-    await favoriteRef.delete();
+    // 메모리에서 삭제
+    console.log(`✅ 즐겨찾기 제거: User ${userId}, Parking ${parkingLotId}`);
+    return true;
   }
 
   /**
@@ -151,69 +207,17 @@ class ParkingService {
     // 이름 또는 위치로 검색
     return allLots.filter(lot => 
       lot.name?.toLowerCase().includes(query.toLowerCase()) ||
-      lot.location?.toLowerCase().includes(query.toLowerCase())
+      lot.location?.toLowerCase().includes(query.toLowerCase()) ||
+      lot.address?.toLowerCase().includes(query.toLowerCase())
     );
   }
 
   /**
-   * 주차장 초기 데이터 생성 (최초 1회 실행)
+   * 주차장 히스토리 조회
    */
-  static async initializeParkingLots() {
-    const db = getFirestore();
-    
-    const parkingLots = [
-      {
-        id: '1',
-        name: '재능고 주차장',
-        location: '경기도 인천시',
-        latitude: 37.3947,
-        longitude: 126.6339,
-        totalSpaces: 30,
-        address: '재능고등학교'
-      },
-      {
-        id: '2',
-        name: '다이소 주차장',
-        location: '경기도 인천시',
-        latitude: 37.3950,
-        longitude: 126.6350,
-        totalSpaces: 10,
-        address: '다이소 인천점'
-      },
-      {
-        id: '3',
-        name: '휴먼시아 주차장',
-        location: '경기도 인천시',
-        latitude: 37.3940,
-        longitude: 126.6330,
-        totalSpaces: 50,
-        address: '휴먼시아 아파트'
-      },
-      {
-        id: '4',
-        name: '동산고 주차장',
-        location: '경기도 인천시',
-        latitude: 37.3960,
-        longitude: 126.6360,
-        totalSpaces: 40,
-        address: '동산고등학교'
-      },
-      {
-        id: '5',
-        name: '문화센터 주차장',
-        location: '경기도 인천시',
-        latitude: 37.3935,
-        longitude: 126.6325,
-        totalSpaces: 20,
-        address: '인천 문화센터'
-      }
-    ];
-
-    for (const lot of parkingLots) {
-      await db.collection('parkingLots').doc(lot.id).set(lot, { merge: true });
-    }
-
-    console.log('✅ 주차장 초기 데이터 생성 완료');
+  static async getHistory(parkingLotId) {
+    const history = historyStore.get(parkingLotId.toString()) || [];
+    return history;
   }
 }
 

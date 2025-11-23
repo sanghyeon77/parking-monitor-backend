@@ -21,9 +21,10 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('dev'));
 
-// Firebase Admin 초기화
-const { initializeFirebase } = require('./config/firebase');
-initializeFirebase();
+// Firebase Admin 초기화 (메모리 기반으로 변경하여 비활성화)
+// const { initializeFirebase } = require('./config/firebase');
+// initializeFirebase();
+console.log('🗄️ 메모리 기반 저장소 사용 (Firebase 비활성화)');
 
 // Routes
 const webhookRoutes = require('./routes/webhook');
