@@ -7,56 +7,36 @@
 const parkingLotsStore = new Map();
 const historyStore = new Map();
 
-// 초기 데이터
+// 초기 데이터 - Discord 봇 연동 주차장 (3개)
 const initData = [
   {
     id: '1',
-    name: '재능대학교 주차장',
+    name: '재능고 주차장',
     location: '인천광역시 동구',
     latitude: 37.4746,
     longitude: 126.6499,
     address: '인천광역시 동구 재능로 178',
-    totalSpaces: 100,
+    totalSpaces: 0,
     currentStatus: null
   },
   {
     id: '2',
-    name: '송도 센트럴파크 주차장',
+    name: '다이소 주차장',
     location: '인천광역시 연수구',
     latitude: 37.3947,
     longitude: 126.6339,
-    address: '인천광역시 연수구 센트럴로 160',
-    totalSpaces: 60,
-    currentStatus: null
-  },
-  {
-    id: '3',
-    name: '인천대공원 주차장',
-    location: '인천광역시 남동구',
-    latitude: 37.4300,
-    longitude: 126.7100,
-    address: '인천광역시 남동구 무네미로 236',
-    totalSpaces: 200,
-    currentStatus: null
-  },
-  {
-    id: '4',
-    name: '월미도 관광특구 주차장',
-    location: '인천광역시 중구',
-    latitude: 37.4750,
-    longitude: 126.5920,
-    address: '인천광역시 중구 월미문화로 36',
-    totalSpaces: 150,
+    address: '인천광역시 연수구 송도동',
+    totalSpaces: 0,
     currentStatus: null
   },
   {
     id: '5',
-    name: '남동 공단 주차장',
+    name: '실시간 주차장',
     location: '인천광역시 남동구',
     latitude: 37.4350,
     longitude: 126.6800,
-    address: '인천광역시 남동구 앵고개로 661',
-    totalSpaces: 80,
+    address: '인천광역시 남동구',
+    totalSpaces: 0,
     currentStatus: null
   }
 ];
