@@ -14,41 +14,56 @@ const NotificationService = require('../services/notificationService');
  * Discord 봇에서 주차장 상태 업데이트
  */
 router.post('/parking/update',
-  [
-    body('parkingLotId').isInt().withMessage('주차장 ID는 정수여야 합니다'),
-    body('imageUrl').isURL().withMessage('올바른 이미지 URL이 필요합니다'),
-    body('totalSpaces').isInt({ min: 0 }).withMessage('전체 주차 공간은 0 이상이어야 합니다'),
-    body('occupiedSpaces').isInt({ min: 0 }).withMessage('주차중 차량은 0 이상이어야 합니다'),
-    body('emptySpaces').isInt({ min: 0 }).withMessage('빈 공간은 0 이상이어야 합니다'),
-    body('emptyRatio').notEmpty().withMessage('빈 공간 비율이 필요합니다'),
-    body('analysisTime').notEmpty().withMessage('분석 시간이 필요합니다'),
-    body('statusText').isIn(['여유', '보통', '만차']).withMessage('상태는 여유/보통/만차 중 하나여야 합니다')
-  ],
   async (req, res) => {
     try {
-      // 유효성 검사
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
+      console.log('\n🌐 ============ Webhook 요청 수신 ============');
+      console.log('📥 요청 본문:', JSON.stringify(req.body, null, 2));
+      console.log('🔑 요청 헤더:', req.headers);
+      
+      const updateData = req.body;
+      
+      // 필수 필드 확인 (유연한 검증)
+      if (!updateData.parkingLotId) {
+        console.error('❌ parkingLotId 없음');
         return res.status(400).json({ 
           success: false, 
-          errors: errors.array() 
+          message: 'parkingLotId가 필요합니다'
         });
       }
 
-      const updateData = req.body;
-      console.log('📥 Webhook 수신:', updateData);
+      // 데이터 정규화
+      const normalizedData = {
+        parkingLotId: parseInt(updateData.parkingLotId),
+        imageUrl: updateData.imageUrl || '',
+        totalSpaces: parseInt(updateData.totalSpaces) || 0,
+        occupiedSpaces: parseInt(updateData.occupiedSpaces) || 0,
+        emptySpaces: parseInt(updateData.emptySpaces) || 0,
+        emptyRatio: updateData.emptyRatio || '0',
+        analysisTime: updateData.analysisTime || new Date().toISOString(),
+        statusText: updateData.statusText || '정보 없음'
+      };
+
+      console.log('✅ 정규화된 데이터:', normalizedData);
 
       // 주차장 상태 업데이트
-      const result = await ParkingService.updateParkingStatus(updateData);
+      const result = await ParkingService.updateParkingStatus(normalizedData);
+      console.log('✅ 업데이트 결과:', result);
 
-      // 상태 변경 시 알림 전송
+      // 상태 변경 시 알림 전송 (에러 무시)
       if (result.statusChanged) {
-        await NotificationService.sendStatusChangeNotification(
-          updateData.parkingLotId,
-          result.previousStatus,
-          updateData.statusText
-        );
+        try {
+          await NotificationService.sendStatusChangeNotification(
+            normalizedData.parkingLotId,
+            result.previousStatus,
+            normalizedData.statusText
+          );
+        } catch (notifError) {
+          console.warn('⚠️ 알림 전송 실패 (무시):', notifError.message);
+        }
       }
+
+      console.log('🎉 Webhook 처리 완료');
+      console.log('============================================\n');
 
       res.json({
         success: true,
@@ -57,7 +72,11 @@ router.post('/parking/update',
       });
 
     } catch (error) {
-      console.error('❌ Webhook 처리 오류:', error);
+      console.error('\n❌ ============ Webhook 처리 오류 ============');
+      console.error('오류 메시지:', error.message);
+      console.error('오류 스택:', error.stack);
+      console.error('============================================\n');
+      
       res.status(500).json({
         success: false,
         message: '주차장 상태 업데이트 실패',
